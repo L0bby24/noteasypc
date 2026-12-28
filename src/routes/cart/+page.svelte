@@ -3,12 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { app } from '../../lib/app.svelte';
 	import { limitOf, totals } from '../../lib/cart';
+	import { DELIVERY_FEE, FREE_FROM } from '../../lib/orders';
 	import ProductArt from '../../lib/ProductArt.svelte';
-	import { findProduct, releaseDate } from '../../lib/products';
+	import { releaseDate } from '../../lib/products';
 	import Quantity from '../../lib/Quantity.svelte';
 	import { peso, STORE } from '../../lib/store';
 
-	const lines = $derived(app.cart.map((l) => ({ p: findProduct(l.slug)!, qty: l.qty })));
+	const lines = $derived(app.cart.map((l) => ({ p: app.find(l.slug)!, qty: l.qty })));
 	const total = $derived(totals(app.cart));
 </script>
 
@@ -45,7 +46,8 @@
 				{/if}
 				<div class="flex items-baseline justify-between gap-4"><dt class="font-semibold">{total.later ? 'Due now' : 'Total'}</dt><dd class="text-3xl font-extrabold">{peso(total.now)}</dd></div>
 			</dl>
-			<p class="mt-4 text-sm">Delivery is added at checkout. Checkout is not open yet.</p>
+			<p class="mt-3 text-sm">{total.now + total.later < FREE_FROM ? `Delivery is ${peso(DELIVERY_FEE)}, or free from ${peso(FREE_FROM)}. Store pickup is always free.` : 'Delivery is free for this order.'}</p>
+			<a href={resolve('/checkout')} class="btn btn-primary mt-4 w-full">Check out</a>
 		</section>
 	</div>
 {/if}

@@ -12,13 +12,15 @@ This is a portfolio project. Prices, stock and pre-order games are made up, noth
 - A page for each product with its specs and stock.
 - A cart that never goes over the stock, and is still there after a refresh.
 - Pre-orders that ask only for a deposit now and show the rest separately.
+- Checkout with delivery or store pickup and pretend payment. Stock goes down with every order, and the last one can only be sold once.
+- An orders page that keeps the prices as they were on the day.
 - Light and dark modes, on phones up to large screens.
 
 ## What comes next
 
-1. Checkout, with pretend payment and stock that goes down
-2. Accounts and orders with Firebase
-3. Owner pages for orders, products and money
+1. Accounts and orders with Firebase
+2. Owner pages for orders, products and money
+3. Real covers for the real games
 
 ## Built with
 

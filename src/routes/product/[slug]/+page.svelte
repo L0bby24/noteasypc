@@ -11,13 +11,13 @@
 	import { peso, STORE } from '../../../lib/store';
 
 	let { data } = $props();
-	const p = $derived(data.product);
+	const p = $derived(app.find(data.product.slug)!);
 	const type = $derived(TYPES[p.type]);
 	const inCart = $derived(qtyOf(app.cart, p.slug));
 	const room = $derived(limitOf(p) - inCart); // how many more fit in the cart
 	// Starts at one again for each product.
-	let qty = $derived.by(() => (void p, 1));
-	const related = $derived(findProducts({ type: p.type }).filter((o) => o !== p && (!p.platform || o.platform === p.platform)).slice(0, 5));
+	let qty = $derived.by(() => (void data.product, 1));
+	const related = $derived(findProducts({ type: p.type }, app.products).filter((o) => o.slug !== p.slug && (!p.platform || o.platform === p.platform)).slice(0, 5));
 
 	function add() {
 		app.set(p.slug, inCart + qty);

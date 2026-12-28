@@ -1,19 +1,20 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { resolve } from '$app/paths';
+	import { app } from '../lib/app.svelte';
 	import ProductArt from '../lib/ProductArt.svelte';
 	import ProductCard from '../lib/ProductCard.svelte';
-	import { findProduct, findProducts, products, TYPES, type Product, type Type } from '../lib/products';
+	import { findProducts, products, TYPES, type Product, type Type } from '../lib/products';
 	import { peso, STORE } from '../lib/store';
 
 	const shop = resolve('/shop');
-	const star = findProduct('geforce-rtx-5090-gamerock')!;
+	const star = $derived(app.find('geforce-rtx-5090-gamerock')!);
 	const types = (Object.keys(TYPES) as Type[]).map((type) => ({ type, name: TYPES[type].name, example: products.find((p) => p.type === type && !p.preorder)! }));
-	const rows: [string, string, Product[]][] = [
-		['Deals', 'only=deals', findProducts({ only: 'deals' }).slice(0, 5)],
-		['New arrivals', 'only=stock', findProducts({ only: 'stock' }).filter((p) => p !== star && !p.was).slice(0, 5)]
-	];
-	const upcoming = findProducts({ only: 'preorders' });
+	const rows: [string, string, Product[]][] = $derived([
+		['Deals', 'only=deals', findProducts({ only: 'deals' }, app.products).slice(0, 5)],
+		['New arrivals', 'only=stock', findProducts({ only: 'stock' }, app.products).filter((p) => p.slug !== star.slug && !p.was).slice(0, 5)]
+	]);
+	const upcoming = $derived(findProducts({ only: 'preorders' }, app.products));
 </script>
 
 <svelte:head><title>{STORE}: PC parts, consoles and games</title></svelte:head>

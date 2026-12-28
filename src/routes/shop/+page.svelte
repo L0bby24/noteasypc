@@ -3,12 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { app } from '../../lib/app.svelte';
 	import ProductCard from '../../lib/ProductCard.svelte';
 	import { DEPTS, findProducts, PLATFORMS, PRICES, products, SORTS, TYPES, type Filters } from '../../lib/products';
 	import { STORE } from '../../lib/store';
 
 	const filters = $derived(Object.fromEntries(page.url.searchParams) as Filters);
-	const found = $derived(findProducts(filters));
+	const found = $derived(findProducts(filters, app.products));
 	const dept = $derived(filters.dept && filters.dept in DEPTS ? (filters.dept as keyof typeof DEPTS) : undefined);
 	const types = $derived(Object.entries(TYPES).filter(([, t]) => !dept || t.dept === dept));
 	// Only brands and consoles that would still find something.

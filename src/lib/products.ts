@@ -97,7 +97,7 @@ export const products: Product[] = [
 	item('board', 'Gigabyte', 'GA-H87M-D3H', 2495, 0, 'h87m', 'A spare board for an older Intel PC.', { Socket: 'LGA 1150', Memory: 'DDR3, 4 slots', Size: 'Micro ATX' })
 ];
 
-export const findProduct = (slug: string) => products.find((p) => p.slug === slug);
+export const findProduct = (slug: string, list = products) => list.find((p) => p.slug === slug);
 
 /** Release dates move with today, so the demo always has games that are not out yet. */
 export function releaseDate(months: number, now = new Date()) {
