@@ -37,7 +37,7 @@
 
 <header class="border-b border-base-300">
 	<div class="wrap flex flex-wrap items-center gap-x-2 gap-y-3 py-3 sm:gap-x-6">
-		<a href={resolve('/')} class="flex min-h-11 items-center text-xl font-extrabold tracking-tight sm:text-2xl [font-stretch:116%]">{STORE}</a>
+		<a href={resolve('/')} class="flex min-h-11 flex-col items-start justify-center text-xl leading-none font-extrabold tracking-tight sm:text-2xl sm:leading-none [font-stretch:116%]"><span class="origin-bottom-left -rotate-3 text-[0.6875rem] leading-none tracking-normal text-primary">Definitely</span> {STORE}</a>
 		<form role="search" onsubmit={search} class="order-last flex w-full gap-2 md:order-none md:w-auto md:flex-1">
 			<label class="input flex-1"><Search class="size-5 flex-none" /><span class="sr-only">Search the store</span><input id="search" type="search" placeholder="Search for a part, console or game" bind:value={q} /></label>
 			<button class="btn btn-primary">Search</button>

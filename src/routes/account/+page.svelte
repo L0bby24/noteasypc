@@ -35,13 +35,13 @@
 	<button class="btn btn-primary w-full" onclick={() => enter('google')} aria-disabled={!!busy}>{busy === 'google' ? 'Waiting for Google…' : 'Sign in with Google'}</button>
 {/snippet}
 
-<h1>{app.person ? 'Your account' : app.known ? 'Sign in' : 'Account'}</h1>
-{#if problem}<p role="alert" class="mt-3 font-semibold text-error">{problem}</p>{/if}
+<h1 class="text-center">{app.person ? 'Your account' : app.known ? 'Sign in' : 'Account'}</h1>
+{#if problem}<p role="alert" class="mt-3 text-center font-semibold text-error">{problem}</p>{/if}
 
 {#if !app.known}
-	<p class="mt-4 text-lg" role="status">Checking if you’re signed in…</p>
+	<p class="mt-4 text-center text-lg" role="status">Checking if you’re signed in…</p>
 {:else if app.person}
-	<section class="mt-6 max-w-xl rounded-box border border-base-300 p-5">
+	<section class="mx-auto mt-6 max-w-xl rounded-box border border-base-300 p-5">
 		<div class="flex items-center gap-4">
 			{#if member}<span class="grid size-12 flex-none place-items-center rounded-full bg-primary text-xl font-bold text-primary-content" aria-hidden="true">{app.person.name.charAt(0).toUpperCase()}</span>{:else}<CircleUser class="size-12 flex-none" strokeWidth={1.5} />{/if}
 			<div class="min-w-0"><p class="truncate text-xl font-bold">{app.person.name}</p><p>{member ? 'Signed in with Google' : 'Guest mode'}</p></div>
@@ -59,7 +59,7 @@
 		</div>
 	</section>
 {:else}
-	<div class="mt-6 grid max-w-4xl gap-5 md:grid-cols-2">
+	<div class="mx-auto mt-6 grid max-w-4xl gap-5 md:grid-cols-2">
 		<section class="flex flex-col rounded-box border border-base-300 p-5">
 			<h2>With Google</h2>
 			<p class="mt-2 mb-5">Your orders follow you to any device. We get your name and email from Google, never your password.</p>
