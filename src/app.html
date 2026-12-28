@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="day">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content="A demo online store for PC parts, consoles and games." />
+		<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 0v32M16 0v32M23 0v32M0 9h32M0 16h32M0 23h32' stroke='%23d9b44a' stroke-width='2.5'/%3E%3Crect x='4' y='4' width='24' height='24' rx='3' fill='%230b6b46'/%3E%3Cpath d='M11 22V10l10 12V10' fill='none' stroke='%23fff' stroke-width='3.4'/%3E%3C/svg%3E" />
+		<script>
+			// Sets the theme before anything is drawn, so dark mode never flashes white.
+			try {
+				document.documentElement.dataset.theme = localStorage.getItem('noteasypc-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
+			} catch {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body>
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>
