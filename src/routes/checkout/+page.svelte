@@ -8,6 +8,7 @@
 
 	let details: Details = $state({ name: '', mobile: '', way: 'delivery', address: '', payment: 'gcash' });
 	let problems: Problems = $state({});
+	let sending = $state(false);
 	let done = $state(false);
 	let form = $state<HTMLFormElement>();
 
@@ -17,14 +18,17 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (done) return;
-		const result = app.order({ ...details });
+		if (sending) return;
+		sending = true;
+		problems = {};
+		const result = await app.order({ ...details });
 		if ('order' in result) {
 			done = true;
 			await goto(`${resolve('/orders')}?placed=${result.order.id}`, { replace: true });
 			return;
 		}
 		problems = result.problems;
+		sending = false;
 		await tick();
 		// Takes people straight to the first thing to fix.
 		form?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus();
@@ -52,12 +56,13 @@
 
 <h1>Checkout</h1>
 {#if done}
-	<p class="mt-3 text-lg">Placing your order…</p>
+	<p class="mt-3 text-lg">Your order is in…</p>
 {:else if !lines.length}
 	<p class="mt-3 text-lg" role="status">{problems.cart ?? 'Your cart is empty.'}</p>
 	<a href={resolve('/shop')} class="btn btn-primary mt-4">Browse the store</a>
 {:else}
-	<p class="mt-2 max-w-prose">This is a demo, so please don’t use your real details. Your order stays in this browser, and no money moves.</p>
+	<p class="mt-2 max-w-prose">This is a demo, so please don’t use your real details. The name, number and address never leave this page, and no money moves.</p>
+	{#if app.known}<p class="mt-2 max-w-prose">{app.person && !app.person.guest ? `You’re ordering as ${app.person.name}.` : 'You’re ordering as a guest.'}{#if !app.person || app.person.guest}{' '}<a class="link" href="{resolve('/account')}?from=checkout">Sign in instead</a>.{/if}</p>{/if}
 	<form bind:this={form} onsubmit={submit} novalidate class="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
 		<div class="grid gap-8">
 			<fieldset>
@@ -88,7 +93,7 @@
 				<div class="flex items-baseline justify-between gap-4" aria-live="polite"><dt class="font-semibold">{cost.dueLater ? 'Due now' : 'Total'}</dt><dd class="text-3xl font-extrabold">{peso(cost.dueNow)}</dd></div>
 			</dl>
 			{#if problems.cart}<p role="alert" tabindex="-1" class="mt-4 font-semibold text-error">{problems.cart}</p>{/if}
-			<button class="btn btn-primary mt-4 w-full">{details.payment === 'cash' ? 'Place order' : `Pay ${peso(cost.dueNow)}`}</button>
+			<button class="btn btn-primary mt-4 w-full" aria-disabled={sending}>{sending ? 'Placing your order…' : details.payment === 'cash' ? 'Place order' : `Pay ${peso(cost.dueNow)}`}</button>
 			<a href={resolve('/cart')} class="link mt-2 flex min-h-11 items-center justify-center">Change the cart</a>
 		</section>
 	</form>

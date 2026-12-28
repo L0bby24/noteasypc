@@ -1,70 +1,131 @@
 import { parseCart, setQty, type Line } from './cart';
-import { parseOrders, placeOrder, withStock, type Details, type Order } from './orders';
+import { check, dayOf, withSold, type Details, type Order, type Problems, type Sold } from './orders';
 import { findProduct } from './products';
+import type { Person } from './cloud';
 
 const CART = 'noteasypc-cart';
-const ORDERS = 'noteasypc-orders';
 const THEME = 'noteasypc-theme';
 
-// Some private windows block saving. The store still works there until the page closes.
-const saved = new Map<string, string>();
 function read(key: string) {
 	try {
 		return localStorage.getItem(key);
 	} catch {
-		return saved.get(key) ?? null;
+		return null; // Some private windows block saving. The cart still works until the page closes.
 	}
 }
 function write(key: string, value: string) {
 	try {
 		localStorage.setItem(key, value);
 	} catch {
-		saved.set(key, value);
+		// See read().
 	}
 }
 
+const OFFLINE = 'We couldn’t reach the store. Check your connection and try again.';
+/** Firebase is a big download, so the page is drawn first. */
+const cloud = () => import('./cloud');
+
 class App {
-	orders = $state.raw<Order[]>(parseOrders(read(ORDERS)));
-	/** Every product, with the stock that is left after the orders. */
-	products = $derived(withStock(this.orders));
-	cart = $state.raw<Line[]>([]);
+	sold = $state.raw<Sold>({});
+	/** Every product, with the stock that is left today. */
+	products = $derived(withSold(this.sold));
+	cart = $state.raw<Line[]>(parseCart(read(CART)));
+	person = $state.raw<Person>();
+	/** False until Firebase says who is signed in, so the page never shows the wrong thing first. */
+	known = $state(false);
+	/** Undefined while they load. */
+	orders = $state.raw<Order[]>();
+	/** Why the orders can't be shown, if they can't. */
+	trouble = $state('');
 	dark = $state(document.documentElement.dataset.theme === 'night');
+	#day = '';
+	#stopSold = () => {};
+	#stopOrders = () => {};
 
 	constructor() {
-		this.cart = parseCart(read(CART), this.products);
-		// Keeps every open tab the same.
 		window.addEventListener('storage', (e) => {
-			if (e.key === CART || e.key === ORDERS || e.key === null) this.refresh();
+			if (e.key === CART || e.key === null) this.cart = parseCart(read(CART), this.products);
 		});
+		// A page left open overnight gets the new day's stock.
+		document.addEventListener('visibilitychange', () => void this.#watchDay());
+		void this.#watchDay();
+		cloud().then(
+			({ watchPerson, watchOrders }) =>
+				watchPerson((person) => {
+					this.person = person;
+					this.known = true;
+					this.#stopOrders();
+					this.trouble = '';
+					this.orders = person ? undefined : [];
+					this.#stopOrders = watchOrders((orders) => (this.orders = orders), () => (this.trouble = OFFLINE));
+				}),
+			() => {
+				this.trouble = OFFLINE;
+				this.known = true;
+			}
+		);
 	}
-	refresh() {
-		this.orders = parseOrders(read(ORDERS));
-		this.cart = parseCart(read(CART), this.products);
+	async #watchDay() {
+		const day = dayOf();
+		if (day === this.#day) return;
+		this.#day = day;
+		try {
+			const { watchSold } = await cloud();
+			this.#stopSold();
+			// If this fails the store still works, and the stock is checked again when someone orders.
+			this.#stopSold = watchSold(day, (sold) => this.#update(sold), () => (this.#day = ''));
+		} catch {
+			this.#day = '';
+		}
+	}
+	#update(sold: Sold) {
+		this.sold = sold;
+		const cart = parseCart(JSON.stringify(this.cart), this.products);
+		if (JSON.stringify(cart) !== JSON.stringify(this.cart)) this.#save(cart);
+	}
+	#save(cart: Line[]) {
+		this.cart = cart;
+		write(CART, JSON.stringify(cart));
 	}
 	find(slug: string) {
 		return findProduct(slug, this.products);
 	}
 	set(slug: string, qty: number) {
-		this.cart = setQty(this.cart, slug, qty, this.products);
-		write(CART, JSON.stringify(this.cart));
+		this.#save(setQty(this.cart, slug, qty, this.products));
 	}
-	/** Checks the stock again first, in case another tab bought the last one. */
-	order(details: Details) {
-		const wanted = this.cart;
-		this.refresh();
-		const result = placeOrder(wanted, details, this.orders);
-		if ('order' in result) {
-			this.orders = [...this.orders, result.order];
-			write(ORDERS, JSON.stringify(this.orders));
-			this.cart = [];
-			write(CART, '[]');
+	async order(details: Details): Promise<{ order: Order } | { problems: Problems }> {
+		const problems = check(this.cart, details);
+		if (Object.keys(problems).length) return { problems };
+		try {
+			const { sendOrder } = await cloud();
+			const order = await sendOrder(this.cart, details);
+			this.#save([]);
+			return { order };
+		} catch (error) {
+			const soldOut = error instanceof (await cloud()).SoldOut;
+			return { problems: { cart: soldOut ? (error as Error).message : OFFLINE } };
 		}
-		return result;
 	}
-	/** Forgets the orders, which also puts their stock back. */
-	clearOrders() {
-		this.orders = [];
-		write(ORDERS, '[]');
+	async signIn() {
+		try {
+			const person = await (await cloud()).signInWithGoogle();
+			// Linking a guest does not announce itself, so the name is set here.
+			if (person) this.person = person;
+			return '';
+		} catch {
+			return 'Google sign-in didn’t work. Allow pop-ups for this site and try again.';
+		}
+	}
+	async guest() {
+		try {
+			await (await cloud()).continueAsGuest();
+			return '';
+		} catch {
+			return OFFLINE;
+		}
+	}
+	async signOut() {
+		await (await cloud()).leave();
 	}
 	toggleDark() {
 		this.dark = !this.dark;

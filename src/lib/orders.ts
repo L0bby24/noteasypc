@@ -9,12 +9,15 @@ export type Payment = keyof typeof PAYMENTS;
 export const DELIVERY_FEE = 150_00;
 export const FREE_FROM = 5_000_00;
 
+/** What the checkout asks for. The name, number and address are only checked, and never saved. */
 export type Details = { name: string; mobile: string; way: Way; address: string; payment: Payment };
 /** Names and prices are copied in, so an old order never changes when the store does. */
 export type OrderLine = { slug: string; name: string; qty: number; price: number; dueNow: number };
-export type Order = Details & {
+export type Order = {
 	id: string;
-	placed: string; // ISO date
+	placed: Date;
+	way: Way;
+	payment: Payment;
 	lines: OrderLine[];
 	delivery: number;
 	dueNow: number;
@@ -22,12 +25,18 @@ export type Order = Details & {
 	paid: number; // 0 until a cash order is handed over
 };
 
-/** What is left of a product is its first stock minus everything ordered. Nothing else keeps count. */
-export function withStock(orders: Order[], list = products): Product[] {
-	const sold = new Map<string, number>();
-	for (const line of orders.flatMap((o) => o.lines)) sold.set(line.slug, (sold.get(line.slug) ?? 0) + line.qty);
-	return list.map((p) => (sold.has(p.slug) ? { ...p, stock: Math.max(0, p.stock - sold.get(p.slug)!) } : p));
+/** How many of each product were sold today, by slug. */
+export type Sold = Record<string, number>;
+/** Different products in one order. Firestore limits the work its rules can do, and it refused real orders with five. */
+export const MOST_PRODUCTS = 4;
+
+/** What is left of each product today. */
+export function withSold(sold: Sold, list = products): Product[] {
+	return list.map((p) => (sold[p.slug] ? { ...p, stock: Math.max(0, p.stock - sold[p.slug]) } : p));
 }
+
+/** The date in the Philippines, like 20261228. The stock starts fresh every day. */
+export const dayOf = (now = new Date()) => new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '');
 
 /** Delivery is free for big orders. It counts the full price of pre-orders, not only the deposit. */
 export function costs(cart: Line[], way: Way) {
@@ -41,55 +50,47 @@ export const cashAllowed = (cart: Line[]) => cart.every((l) => !findProduct(l.sl
 
 export type Problems = Partial<Record<'name' | 'mobile' | 'address' | 'payment' | 'cart', string>>;
 
-export function check(cart: Line[], details: Details, orders: Order[]): Problems {
+/** Says what has to be fixed before the order can be sent. */
+export function check(cart: Line[], details: Details): Problems {
 	const problems: Problems = {};
 	if (!details.name.trim()) problems.name = 'Enter a name.';
 	if (!/^(09|\+?639)\d{9}$/.test(details.mobile.replace(/[\s-]/g, ''))) problems.mobile = 'Enter a mobile number like 0917 123 4567.';
 	if (details.way === 'delivery' && details.address.trim().length < 10) problems.address = 'Enter the full address, with the city.';
 	if (details.payment === 'cash' && !cashAllowed(cart)) problems.payment = 'Pre-order deposits can’t be paid in cash. Choose GCash or card.';
-	const now = withStock(orders);
-	const short = cart.map((l) => ({ ...l, left: findProduct(l.slug, now)?.stock ?? 0 })).find((l) => l.qty > l.left);
 	if (!cart.length) problems.cart = 'Your cart is empty.';
-	else if (short) problems.cart = `${findProduct(short.slug)?.name ?? 'Something in your cart'} just sold: ${short.left || 'none'} left. We updated your cart.`;
+	else if (cart.length > MOST_PRODUCTS) problems.cart = `One order can have up to ${MOST_PRODUCTS} different products. Take ${cart.length - MOST_PRODUCTS} out of your cart.`;
 	return problems;
 }
 
-/** Turns the cart into an order, or says what is wrong. */
-export function placeOrder(cart: Line[], details: Details, orders: Order[], now = new Date()): { order: Order } | { problems: Problems } {
-	const problems = check(cart, details, orders);
-	if (Object.keys(problems).length) return { problems };
-	const { delivery, dueNow, dueLater } = costs(cart, details.way);
-	const last = Math.max(1000, ...orders.map((o) => Number(o.id.slice(3))));
-	return {
-		order: {
-			...details,
-			name: details.name.trim(),
-			mobile: details.mobile.trim(),
-			address: details.way === 'delivery' ? details.address.trim() : '',
-			id: `NE-${last + 1}`,
-			placed: now.toISOString(),
-			lines: cart.map(({ slug, qty }) => {
-				const p = findProduct(slug)!;
-				return { slug, name: p.name, qty, price: p.price, dueNow: p.preorder?.deposit ?? p.price };
-			}),
-			delivery, dueNow, dueLater,
-			paid: details.payment === 'cash' ? 0 : dueNow
-		}
-	};
+/** The first thing in the cart that there is not enough of. */
+export function shortage(cart: Line[], sold: Sold): string | undefined {
+	const list = withSold(sold);
+	for (const { slug, qty } of cart) {
+		const p = findProduct(slug, list);
+		if (!p || qty > p.stock) return `${p?.name ?? 'Something in your cart'} just sold: ${p?.stock || 'none'} left. We updated your cart.`;
+	}
 }
 
-/** Reads saved orders, dropping anything damaged. */
-export function parseOrders(text: string | null): Order[] {
-	try {
-		const saved: unknown = JSON.parse(text ?? '[]');
-		if (!Array.isArray(saved)) return [];
-		return saved.filter(
-			(o) =>
-				/^NE-\d+$/.test(o?.id) && !isNaN(Date.parse(o.placed)) && o.way in WAYS && o.payment in PAYMENTS &&
-				[o.delivery, o.dueNow, o.dueLater, o.paid].every(Number.isInteger) &&
-				Array.isArray(o.lines) && o.lines.every((l: OrderLine) => typeof l?.slug === 'string' && [l.qty, l.price, l.dueNow].every(Number.isInteger))
-		);
-	} catch {
-		return [];
-	}
+export function makeOrder(cart: Line[], { way, payment }: Pick<Details, 'way' | 'payment'>, id = newId(), placed = new Date()): Order {
+	const { delivery, dueNow, dueLater } = costs(cart, way);
+	const lines = cart.map(({ slug, qty }) => {
+		const p = findProduct(slug)!;
+		return { slug, name: p.name, qty, price: p.price, dueNow: p.preorder?.deposit ?? p.price };
+	});
+	return { id, placed, way, payment, lines, delivery, dueNow, dueLater, paid: payment === 'cash' ? 0 : dueNow };
+}
+
+/** Six letters and numbers, without the ones that look alike. */
+export function newId() {
+	const from = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+	return 'NE-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => from[n % from.length]).join('');
+}
+
+/** Online, the lines are kept by slug, so the security rules can look them up. */
+export function toDoc({ id, placed, lines, ...order }: Order) {
+	return { ...order, lines: Object.fromEntries(lines.map(({ slug, ...line }) => [slug, line])) };
+}
+export function fromDoc(id: string, placed: Date, doc: ReturnType<typeof toDoc>): Order {
+	const lines = Object.entries(doc.lines).map(([slug, line]) => ({ slug, ...line }));
+	return { ...doc, id, placed, lines: lines.sort((a, b) => a.name.localeCompare(b.name)) };
 }

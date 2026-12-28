@@ -12,19 +12,18 @@ This is a portfolio project. Prices, stock and pre-order games are made up, noth
 - A page for each product with its specs and stock.
 - A cart that never goes over the stock, and is still there after a refresh.
 - Pre-orders that ask only for a deposit now and show the rest separately.
-- Checkout with delivery or store pickup and pretend payment. Stock goes down with every order, and the last one can only be sold once.
-- An orders page that keeps the prices as they were on the day.
+- Checkout with delivery or store pickup and pretend payment. Everyone shares the same stock, and the last one can only be sold once. It starts fresh every midnight in the Philippines.
+- Sign in as a guest or with Google. An order keeps the prices it was placed with, and only its owner can see it.
 - Light and dark modes, on phones up to large screens.
 
 ## What comes next
 
-1. Accounts and orders with Firebase
-2. Owner pages for orders, products and money
-3. Real covers for the real games
+1. Owner pages for orders, products and money
+2. Real covers for the real games
 
 ## Built with
 
-SvelteKit, Svelte 5, TypeScript, Tailwind CSS, DaisyUI and Vitest.
+SvelteKit, Svelte 5, TypeScript, Tailwind CSS, DaisyUI, Firebase (Authentication and Cloud Firestore) and Vitest.
 
 ## Run it on your computer
 
@@ -42,8 +41,23 @@ Then open http://localhost:5175. On Windows PowerShell, type `yarn.cmd` if `yarn
 | `yarn test` | Runs the tests |
 | `yarn typecheck` | Checks the types |
 | `yarn build` | Builds the site |
+| `yarn rules` | Copies prices and stock into `firestore.rules` |
 
 Every push to `main` runs the tests and publishes the site to GitHub Pages.
+
+## How orders stay honest
+
+The store has no server of its own, so anyone could change the code in their browser. `firestore.rules` protects the data instead:
+
+- The prices and starting stock are in the rules, and every total is worked out again there.
+- An order and the stock it takes are saved in one transaction. Each is refused without the other.
+- People can only read their own orders, and nobody can change or delete one.
+- Firestore limits the work its rules can do, so one order can have up to 4 different products.
+- Names, mobile numbers and addresses are never saved.
+
+After changing a product, run `yarn rules` and paste `firestore.rules` into the Firebase console, under Firestore Database > Rules. A test fails if the rules and the products don't match.
+
+The Firebase settings in `src/lib/cloud.ts` are public on purpose. They only say which project to use.
 
 ## Photos
 

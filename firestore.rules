@@ -1,0 +1,105 @@
+rules_version = '2';
+
+// The store has no server of its own, so these rules are what protects it.
+// An order and the stock it takes are saved together, and each one checks the other.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ";slug price deposit stock" for every product, in centavos. Written by "yarn rules".
+    // It is one text because Firebase limits the work per order, and building a list costs a lot of it.
+    function catalog() {
+      return ';hollow-tide 349500 50000 60;jeepney-rush 199500 30000 80;iron-orchard 329500 50000 40;geforce-rtx-5090-gamerock 16499500 16499500 2;switch-2 2899500 2899500 9;990-pro-4tb 1999500 1999500 14;dualsense-chroma-pearl 449000 449000 7;ryzen-5-7600 1149500 1149500 20;geforce-rtx-4070-aero-oc 3699500 3699500 6;rog-strix-z690-a-gaming-wifi 1799500 1799500 5;playstation-5 3099000 3099000 8;ddr5-4800-16gb 349500 349500 22;dualsense-edge 1199000 1199000 3;elden-ring 249500 249500 16;fusion-wireless 499000 499000 13;xbox-series-x 3399000 3399000 5;xbox-wireless-controller 349000 349000 21;zelda-tears-of-the-kingdom 319500 319500 12;980-pro-1tb 549500 549500 17;ddr5-5600-16gb 379500 379500 15;tekken-8 279500 279500 9;dualsense-cobalt-blue 429000 429000 18;fury-impact-ddr5-32gb 749500 749500 9;mario-kart-8-deluxe 279500 279500 25;geforce-rtx-2080-gaming-x-trio 1499500 1499500 1;ps4-headset 149000 149000 19;forza-horizon-5 249500 249500 7;ryzen-7-3700x 699500 699500 8;persona-5-royal 199500 199500 11;a320m-dvs 299500 299500 13;switch 1399500 1399500 10;ultimate-c-bluetooth 179000 179000 15;halo-infinite 149500 149500 2;ddr4-2400-32gb-kit 449500 449500 12;hs-arma100wh 599000 599000 4;god-of-war-ragnar-k 249500 249500 14;atx-450pnf-450w 199500 199500 19;m30-bluetooth 169000 169000 6;ga-h87m-d3h 249500 249500 0';
+    }
+    // The price, the amount due now and the starting stock of one product.
+    function itemOf(slug) {
+      return catalog().split(';' + slug + ' ')[1].split(';')[0].split(' ');
+    }
+
+    // Today in the Philippines, like "20261228". The stock starts fresh every day.
+    function today() {
+      let t = request.time + duration.value(8, 'h');
+      return string(t.year() * 10000 + t.month() * 100 + t.day());
+    }
+
+    // Real price, one to five of each, and the stock has to be taken by this same order without running out.
+    function goodLine(order, id, slug) {
+      let line = order.lines[slug];
+      let item = itemOf(slug);
+      let stock = getAfter(/databases/$(database)/documents/days/$(order.day)/stock/$(slug)).data;
+      return slug.matches('[a-z0-9-]+')
+        && line.keys().hasOnly(['name', 'qty', 'price', 'dueNow'])
+        && line.name is string && line.name.size() < 100
+        && line.qty is int && line.qty >= 1 && line.qty <= 5
+        && line.price == int(item[0])
+        && line.dueNow == int(item[1])
+        && (order.payment != 'cash' || line.dueNow == line.price)
+        && stock.order == id
+        && stock.sold <= int(item[2]);
+    }
+    // Rules have no loops, so an order has at most six different products.
+    function lineIs(order, id, slugs, i) {
+      return i >= slugs.size() || goodLine(order, id, slugs[i]);
+    }
+    function sumOf(lines, i, field) {
+      return i >= lines.size() ? 0 : lines[i][field] * lines[i].qty;
+    }
+    function total(lines, field) {
+      return sumOf(lines, 0, field) + sumOf(lines, 1, field) + sumOf(lines, 2, field)
+        + sumOf(lines, 3, field) + sumOf(lines, 4, field) + sumOf(lines, 5, field);
+    }
+    function goodLines(order, id) {
+      let slugs = order.lines.keys();
+      return slugs.size() >= 1 && slugs.size() <= 6
+        && lineIs(order, id, slugs, 0) && lineIs(order, id, slugs, 1) && lineIs(order, id, slugs, 2)
+        && lineIs(order, id, slugs, 3) && lineIs(order, id, slugs, 4) && lineIs(order, id, slugs, 5);
+    }
+    // The totals are worked out again here, so nobody can send their own.
+    function goodTotals(order) {
+      let lines = order.lines.values();
+      let price = total(lines, 'price');
+      let due = total(lines, 'dueNow');
+      let delivery = order.way == 'delivery' && price < 500000 ? 15000 : 0;
+      return order.delivery == delivery
+        && order.dueNow == due + delivery
+        && order.dueLater == price - due
+        && order.paid == (order.payment == 'cash' ? 0 : order.dueNow);
+    }
+
+    // People can place orders and read their own. Nobody can change or delete one.
+    match /orders/{id} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && id.matches('NE-[A-Z0-9]{6}')
+        && request.resource.data.keys().hasOnly(['uid', 'placed', 'day', 'way', 'payment', 'lines', 'delivery', 'dueNow', 'dueLater', 'paid'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.placed == request.time
+        && request.resource.data.way in ['delivery', 'pickup']
+        && request.resource.data.payment in ['gcash', 'card', 'cash']
+        && request.resource.data.lines is map
+        && goodLines(request.resource.data, id)
+        && goodTotals(request.resource.data);
+    }
+
+    // How many were sold today. It only goes up by what an order placed in this same moment takes.
+    // The order's own rule checks that there is enough.
+    match /days/{day}/stock/{slug} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && day == today()
+        && request.resource.data.keys().hasOnly(['sold', 'order'])
+        && request.resource.data.sold is int
+        && request.resource.data.order.matches('NE-[A-Z0-9]{6}')
+        && justOrdered(getAfter(/databases/$(database)/documents/orders/$(request.resource.data.order)).data, day, slug, resource == null ? 0 : resource.data.sold);
+    }
+    function justOrdered(order, day, slug, before) {
+      return order.placed == request.time
+        && order.day == day
+        && request.resource.data.sold == before + order.lines[slug].qty;
+    }
+
+    // Shows which version of these rules is active: only this one name can be read, and nothing is there.
+    match /version/{name} {
+      allow get: if name == 'v3';
+    }
+  }
+}

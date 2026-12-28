@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CircleUser from '@lucide/svelte/icons/circle-user';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Package from '@lucide/svelte/icons/package';
 	import Search from '@lucide/svelte/icons/search';
@@ -19,6 +20,7 @@
 	const shop = resolve('/shop');
 	const links = [...Object.entries(DEPTS).map(([id, name]) => [`dept=${id}`, name]), ['only=preorders', 'Pre-orders'], ['only=deals', 'Deals']];
 	const count = $derived(totals(app.cart).count);
+	const account = $derived(!app.known ? 'Account' : !app.person ? 'Sign in' : app.person.guest ? 'Guest' : app.person.name.split(' ')[0]);
 	const onShop = $derived(page.url.pathname.replace(/\/$/, '') === shop);
 	// The search box shows what the Shop page is searching for.
 	$effect(() => {
@@ -45,7 +47,11 @@
 				{#if app.dark}<Sun class="size-5" />{:else}<Moon class="size-5" />{/if}
 			</button>
 			<a href={resolve('/orders')} class="btn btn-ghost max-sm:btn-square sm:px-3"><Package class="size-5" /><span class="max-sm:sr-only">Orders</span></a>
-			<a href={resolve('/cart')} class="btn btn-ghost px-2 sm:px-3"><ShoppingCart class="size-5" />Cart{#if count}<span class="num rounded-full bg-primary px-2 text-sm text-primary-content">{count}<span class="sr-only"> items</span></span>{/if}</a>
+			<a href={resolve('/cart')} class="btn btn-ghost px-2 sm:px-3"><ShoppingCart class="size-5" /><span class="max-sm:sr-only">Cart</span>{#if count}<span class="num rounded-full bg-primary px-2 text-sm text-primary-content">{count}<span class="sr-only"> items</span></span>{/if}</a>
+			<a href={resolve('/account')} class="btn btn-ghost max-sm:btn-square sm:px-3" title={account}>
+				{#if app.person && !app.person.guest}<span class="grid size-7 flex-none place-items-center rounded-full bg-primary text-sm text-primary-content" aria-hidden="true">{app.person.name.charAt(0).toUpperCase()}</span>{:else}<CircleUser class="size-6" />{/if}
+				<span class="max-w-28 truncate max-lg:sr-only">{account}</span>
+			</a>
 		</div>
 	</div>
 	<nav aria-label="Departments" class="wrap flex gap-x-6 overflow-x-auto">
@@ -61,6 +67,6 @@
 
 <footer class="mt-8 border-t border-base-300 py-6 text-sm">
 	<div class="wrap">
-		<p class="max-w-prose">{STORE} is a demo store. Prices, stock and pre-order games are made up, and nothing here can really be bought. It is not connected to any brand or store. <a class="link" href={resolve('/credits')}>Photo credits</a></p>
+		<p class="max-w-prose">{STORE} is a demo store. Prices, stock and pre-order games are made up, and nothing here can really be bought. The stock starts fresh every midnight. It is not connected to any brand or store. <a class="link" href={resolve('/credits')}>Photo credits</a></p>
 	</div>
 </footer>
